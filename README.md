@@ -63,7 +63,7 @@ A aba **`Rastreamento`** no Google Sheets atua como painel de controle da opera�
 
 ## Configuração e Implantação
 
-O serviço foi projetado para execução autônoma via **GitHub Actions** (por agendamento periódico a cada 30 minutos ou acionamento manual), sem necessidade de infraestrutura dedicada.
+O serviço foi projetado para execução autônoma via **GitHub Actions** (por agendamento semanal a cada 7 dias ou acionamento manual pelo botão *Run workflow*), sem necessidade de infraestrutura dedicada.
 
 ### 1. Credenciais no Google Cloud Console
 1. Crie um projeto no [Google Cloud Console](https://console.cloud.google.com/) e habilite a **Gmail API** e a **Google Sheets API**.
@@ -72,7 +72,7 @@ O serviço foi projetado para execução autônoma via **GitHub Actions** (por a
    * Compartilhe a planilha operacional com o `client_email` da Service Account atribuindo permissão de **Editor**.
 3. **Credencial OAuth 2.0 (Leitura do Gmail):**
    * Em *APIs & Services > OAuth consent screen*, configure a tela de consentimento e altere o status de publicação para **"In Production"** (evitando a expiração de tokens de teste a cada 7 dias).
-   * Em *Credentials*, crie um *OAuth Client ID* do tipo **Desktop App** e execute o fluxo de autorização local (`uv run python -m src.gmail_client --auth`) na conta responsável pelos envios para gerar o arquivo `token.json`.
+   * Em *Credentials*, crie um *OAuth Client ID* do tipo **Desktop App** e execute o fluxo de autorização local (`uv run python -m src.connectors.gmail_connector --auth`) na conta responsável pelos envios para gerar o arquivo `token.json`.
 
 ### 2. Variáveis de Ambiente no GitHub
 No repositório do projeto, acesse **Settings > Secrets and variables > Actions** e cadastre os seguintes *Repository Secrets*:
@@ -80,6 +80,8 @@ No repositório do projeto, acesse **Settings > Secrets and variables > Actions*
 * `SPREADSHEET_ID`: Identificador da planilha (presente na URL do Google Sheets).
 * `GOOGLE_SERVICE_ACCOUNT_JSON`: Conteúdo integral do arquivo JSON da Service Account.
 * `GMAIL_OAUTH_TOKEN_JSON`: Conteúdo integral do arquivo `token.json` gerado na etapa de autenticação.
+
+Opcionalmente, em *Variables*, você pode definir `GEMINI_MODEL` (padrão `gemini-2.5-flash` para uso gratuito; alterável para `gemini-2.5-pro`).
 
 ---
 

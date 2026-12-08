@@ -1,0 +1,45 @@
+name: Sync Outbound Emails
+
+on:
+  schedule:
+    # Executa semanalmente (toda segunda-feira às 09h BRT / 12h UTC)
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+    inputs:
+      lookback_days:
+        description: "Janela de busca em dias (padrão: 30)"
+        required: false
+        default: "30"
+        type: string
+
+concurrency:
+  group: sync-outbound-emails
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Run outbound email triage sync
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GMAIL_OAUTH_TOKEN_JSON: ${{ secrets.GMAIL_OAUTH_TOKEN_JSON }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+          WORKSHEET_NAME: ${{ vars.WORKSHEET_NAME || 'Rastreamento' }}
+          GMAIL_LOOKBACK_DAYS: ${{ github.event.inputs.lookback_days || vars.GMAIL_LOOKBACK_DAYS || '30' }}
+        run: uv run python -m src.main

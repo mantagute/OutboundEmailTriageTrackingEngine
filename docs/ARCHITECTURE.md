@@ -119,7 +119,7 @@ O diagrama abaixo segue as seis regras de fluxo: um verbo por caixa, sequência 
 
 ```mermaid
 flowchart TD
-    START(["Início do Ciclo (Cron 30min)"]) --> LOAD_CURSORS["Ler cursores (Colunas A e M) no SheetsRepository"]
+    START(["Início do Ciclo (Semanal / Manual)"]) --> LOAD_CURSORS["Ler cursores (Colunas A e M) no SheetsRepository"]
     LOAD_CURSORS --> FETCH_THREADS["Buscar threads enviadas (30d) no GmailConnector"]
     FETCH_THREADS --> LOOP_CHECK{"Last_Message_ID mudou?"}
 
@@ -154,7 +154,7 @@ flowchart TD
 1. **O Gemini demora mais de 15s ou cai (`GeminiConnectorError`):**
    * O `GeminiConnector` corta a espera no limite de `TIMEOUT_SECONDS = 15`.
    * O controller captura a falha daquela thread específica, registra no log e **não inclui** aquela thread no pacote de atualização da planilha.
-   * Como o `Last_Message_ID` na coluna `M` permanece com o valor antigo, na execução seguinte (30 minutos depois) a thread entra novamente no fluxo de forma automática.
+   * Como o `Last_Message_ID` na coluna `M` permanece com o valor antigo, na execução seguinte (manual ou no próximo ciclo semanal) a thread entra novamente no fluxo de forma automática.
 2. **O Gemini devolve `PIVOTAR_REDIRECIONADO`, mas `alternative_email` vem vazio (`ContractViolationError`):**
    * A entidade `TriageDecision` barra a criação do objeto antes de chegar ao repository. A linha não é corrompida na planilha.
 3. **O resumo do Gemini passa de 120 caracteres (ex.: 130 caracteres):**
@@ -178,9 +178,9 @@ flowchart TD
 
 ### 4.2. Polling Incremental (GitHub Actions) vs. Webhook em Tempo Real (GCP Pub/Sub)
 
-* **Opção Escolhida (Polling a cada 30 min com cursor `Last_Message_ID`):**
-  * **Ganha:** Custo R$ 0 de servidor, roda em container efêmero do GitHub Actions e qualquer membro da equipe clona e configura apenas preenchendo 4 *Secrets*.
-  * **Paga:** Uma resposta recebida às 14h01 só aparece na planilha às 14h30.
+* **Opção Escolhida (Polling semanal a cada 7 dias + disparo manual sob demanda com cursor `Last_Message_ID`):**
+  * **Ganha:** Custo R$ 0 de servidor, consumo mínimo de minutos do GitHub Actions, roda em container efêmero e qualquer membro da equipe clona, configura os 4 *Secrets* e dispara pelo botão *Run workflow* sempre que precisar atualizar a planilha na hora.
+  * **Paga:** Entre os disparos manuais da equipe, a atualização automática ocorre apenas no ciclo semanal (a cada 7 dias).
 * **Alternativa Descartada — `users.watch` da Gmail API + Cloud Pub/Sub + Servidor HTTP 24/7:**
   * **O preço real:** Exige servidor web sempre ligado com HTTPS público, configuração de IAM no Google Cloud, cobrança mensal de infraestrutura e um job extra para renovar o `users.watch` a cada 7 dias.
   * **Quando ela ganharia:** Em um sistema de atendimento de suporte crítico (SLA de resposta abaixo de 2 minutos) ou *chat* transacional em tempo real.
