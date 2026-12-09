@@ -26,7 +26,11 @@ def run_application() -> SyncSummary:
     """Carrega configurações, instancia connectors/repository e executa um ciclo de triagem."""
     settings = Settings.from_env()
 
-    mailbox_connector = GmailConnector(token_json=settings.gmail_oauth_token_json)
+    mailbox_connector = GmailConnector(
+        token_json=settings.gmail_oauth_token_json,
+        max_threads=settings.gmail_max_threads,
+        query_filter=settings.gmail_query_filter,
+    )
     semantic_connector = GeminiConnector(
         api_key=settings.gemini_api_key,
         model_name=settings.gemini_model,

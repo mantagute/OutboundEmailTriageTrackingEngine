@@ -42,4 +42,6 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
           WORKSHEET_NAME: ${{ vars.WORKSHEET_NAME || 'Rastreamento' }}
           GMAIL_LOOKBACK_DAYS: ${{ github.event.inputs.lookback_days || vars.GMAIL_LOOKBACK_DAYS || '30' }}
+          GMAIL_MAX_THREADS: ${{ vars.GMAIL_MAX_THREADS || '50' }}
+          GMAIL_QUERY_FILTER: ${{ vars.GMAIL_QUERY_FILTER || '' }}
         run: uv run python -m src.main

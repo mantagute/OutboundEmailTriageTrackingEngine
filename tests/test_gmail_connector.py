@@ -387,3 +387,54 @@ class TestGmailConnectorAndMimeParser:
 
         with pytest.raises(GmailConnectorError, match="não pode ser vazia"):
             _load_oauth_token_info("")
+
+    def test_max_threads_stops_pagination_and_query_filter_appends_to_search(self) -> None:
+        msg_ms = str(int(datetime(2026, 11, 1, 10, 0, tzinfo=UTC).timestamp() * 1000))
+
+        def _raw_thread(tid: str) -> dict[str, Any]:
+            return {
+                "id": tid,
+                "messages": [
+                    {
+                        "id": f"m-{tid}",
+                        "internalDate": msg_ms,
+                        "payload": {
+                            "mimeType": "text/plain",
+                            "headers": [
+                                {"name": "From", "value": "operacoes@org.com.br"},
+                                {"name": "To", "value": "a@b.com"},
+                                {"name": "Subject", "value": "Teste"},
+                            ],
+                            "body": {"data": _b64url("Oi")},
+                        },
+                    }
+                ],
+            }
+
+        service = FakeGmailService(
+            pages=[
+                {"threads": [{"id": "t-1"}, {"id": "t-2"}], "nextPageToken": "1"},
+                {"threads": [{"id": "t-3"}, {"id": "t-4"}]},
+            ],
+            threads_by_id={tid: _raw_thread(tid) for tid in ("t-1", "t-2", "t-3", "t-4")},
+        )
+        connector = GmailConnector(
+            service=service,
+            max_threads=2,
+            query_filter='subject:"[PS 2026]"',
+        )
+
+        threads = connector.fetch_recent_outbound_threads(lookback_days=90)
+
+        assert [t.thread_id for t in threads] == ["t-1", "t-2"]
+        assert len(service.threads_resource.list_calls) == 1
+        assert service.threads_resource.list_calls[0]["maxResults"] == 2
+        assert (
+            service.threads_resource.list_calls[0]["q"]
+            == 'in:sent newer_than:90d subject:"[PS 2026]"'
+        )
+        assert [c["id"] for c in service.threads_resource.get_calls] == ["t-1", "t-2"]
+
+    def test_rejects_invalid_max_threads(self) -> None:
+        with pytest.raises(ValueError, match="max_threads deve ser >= 1"):
+            GmailConnector(service=FakeGmailService(), max_threads=0)

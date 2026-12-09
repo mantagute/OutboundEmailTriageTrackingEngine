@@ -124,6 +124,8 @@ class TestSettings:
         monkeypatch.delenv("GEMINI_MODEL", raising=False)
         monkeypatch.delenv("WORKSHEET_NAME", raising=False)
         monkeypatch.delenv("GMAIL_LOOKBACK_DAYS", raising=False)
+        monkeypatch.delenv("GMAIL_MAX_THREADS", raising=False)
+        monkeypatch.delenv("GMAIL_QUERY_FILTER", raising=False)
 
         settings = Settings.from_env(dotenv_path=dotenv_file)
 
@@ -134,6 +136,8 @@ class TestSettings:
         assert settings.google_service_account_json == "sa.json"
         assert settings.gmail_oauth_token_json == "token.json"
         assert settings.gmail_lookback_days == 15
+        assert settings.gmail_max_threads == 50
+        assert settings.gmail_query_filter == ""
 
     def test_from_env_rejects_missing_required_vars_and_invalid_lookback(self) -> None:
         with pytest.raises(ConfigurationError, match="GEMINI_API_KEY.*GMAIL_OAUTH_TOKEN_JSON"):
@@ -150,6 +154,22 @@ class TestSettings:
 
         with pytest.raises(ConfigurationError, match=">= 1"):
             Settings.from_env(env={**valid_base, "GMAIL_LOOKBACK_DAYS": "0"})
+
+        with pytest.raises(ConfigurationError, match="GMAIL_MAX_THREADS.*inteiro positivo"):
+            Settings.from_env(env={**valid_base, "GMAIL_MAX_THREADS": "xyz"})
+
+        with pytest.raises(ConfigurationError, match="GMAIL_MAX_THREADS.*>= 1"):
+            Settings.from_env(env={**valid_base, "GMAIL_MAX_THREADS": "0"})
+
+        custom = Settings.from_env(
+            env={
+                **valid_base,
+                "GMAIL_MAX_THREADS": "25",
+                "GMAIL_QUERY_FILTER": 'subject:"Convite"',
+            }
+        )
+        assert custom.gmail_max_threads == 25
+        assert custom.gmail_query_filter == 'subject:"Convite"'
 
 
 class TestTriageController:

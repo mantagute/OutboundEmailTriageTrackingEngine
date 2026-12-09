@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from src.connectors.gemini_connector import DEFAULT_GEMINI_MODEL
+from src.connectors.gmail_connector import DEFAULT_MAX_THREADS
 from src.repositories.sheets_repository import DEFAULT_WORKSHEET_NAME
 
 
@@ -62,6 +63,8 @@ class Settings:
     gemini_model: str = DEFAULT_GEMINI_MODEL
     worksheet_name: str = DEFAULT_WORKSHEET_NAME
     gmail_lookback_days: int = 30
+    gmail_max_threads: int = DEFAULT_MAX_THREADS
+    gmail_query_filter: str = ""
 
     @classmethod
     def from_env(
@@ -106,8 +109,23 @@ class Settings:
                 f"GMAIL_LOOKBACK_DAYS deve ser >= 1 (recebido {lookback_days})."
             )
 
+        raw_max_threads = str(source.get("GMAIL_MAX_THREADS", str(DEFAULT_MAX_THREADS))).strip()
+        raw_max_threads = raw_max_threads or str(DEFAULT_MAX_THREADS)
+        try:
+            max_threads = int(raw_max_threads)
+        except ValueError as exc:
+            raise ConfigurationError(
+                f"GMAIL_MAX_THREADS deve ser um inteiro positivo (recebido '{raw_max_threads}')."
+            ) from exc
+
+        if max_threads < 1:
+            raise ConfigurationError(
+                f"GMAIL_MAX_THREADS deve ser >= 1 (recebido {max_threads})."
+            )
+
         gemini_model = str(source.get("GEMINI_MODEL", "")).strip() or DEFAULT_GEMINI_MODEL
         worksheet_name = str(source.get("WORKSHEET_NAME", "")).strip() or DEFAULT_WORKSHEET_NAME
+        gmail_query_filter = str(source.get("GMAIL_QUERY_FILTER", "")).strip()
 
         return cls(
             gemini_api_key=str(source["GEMINI_API_KEY"]).strip(),
@@ -117,4 +135,6 @@ class Settings:
             google_service_account_json=str(source["GOOGLE_SERVICE_ACCOUNT_JSON"]).strip(),
             gmail_oauth_token_json=str(source["GMAIL_OAUTH_TOKEN_JSON"]).strip(),
             gmail_lookback_days=lookback_days,
+            gmail_max_threads=max_threads,
+            gmail_query_filter=gmail_query_filter,
         )

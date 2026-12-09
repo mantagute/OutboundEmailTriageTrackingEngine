@@ -10,6 +10,7 @@ import argparse
 import base64
 import html
 import json
+import logging
 import re
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -28,6 +29,9 @@ from src.domain.entities import EmailMessage, EmailThread, normalize_email_addre
 GMAIL_SCOPES: list[str] = ["https://www.googleapis.com/auth/gmail.readonly"]
 DEFAULT_TIMEOUT_SECONDS = 15
 DEFAULT_MAX_RESULTS_PER_PAGE = 100
+DEFAULT_MAX_THREADS = 50
+
+logger = logging.getLogger(__name__)
 
 HTML_SCRIPT_STYLE_REGEX = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
 HTML_TAG_REGEX = re.compile(r"<[^>]+>")
@@ -258,8 +262,15 @@ class GmailConnector:
         self,
         token_json: str | None = None,
         service: GmailServiceProtocol | None = None,
+        max_threads: int | None = None,
+        query_filter: str = "",
     ) -> None:
         """Autentica via OAuth 2.0 (`gmail.readonly`) ou recebe serviço injetado para testes."""
+        if max_threads is not None and max_threads < 1:
+            raise ValueError("max_threads deve ser >= 1.")
+        self._max_threads = max_threads
+        self._query_filter = query_filter.strip()
+
         if service is not None:
             self._service = service
         else:
@@ -299,16 +310,26 @@ class GmailConnector:
             raise ValueError("lookback_days deve ser >= 1.")
 
         query = f"in:sent newer_than:{lookback_days}d"
+        if self._query_filter:
+            query = f"{query} {self._query_filter}"
+
         thread_ids: list[str] = []
         seen_ids: set[str] = set()
         page_token: str | None = None
 
         try:
             while True:
+                page_limit = DEFAULT_MAX_RESULTS_PER_PAGE
+                if self._max_threads is not None:
+                    remaining = self._max_threads - len(thread_ids)
+                    if remaining <= 0:
+                        break
+                    page_limit = min(DEFAULT_MAX_RESULTS_PER_PAGE, remaining)
+
                 list_kwargs: dict[str, Any] = {
                     "userId": "me",
                     "q": query,
-                    "maxResults": DEFAULT_MAX_RESULTS_PER_PAGE,
+                    "maxResults": page_limit,
                 }
                 if page_token:
                     list_kwargs["pageToken"] = page_token
@@ -319,19 +340,29 @@ class GmailConnector:
                     if tid and tid not in seen_ids:
                         seen_ids.add(tid)
                         thread_ids.append(tid)
+                        if self._max_threads is not None and len(thread_ids) >= self._max_threads:
+                            break
+
+                if self._max_threads is not None and len(thread_ids) >= self._max_threads:
+                    break
 
                 page_token = list_resp.get("nextPageToken")
                 if not page_token:
                     break
 
+            logger.info("Gmail: %d thread(s) selecionadas para busca '%s'.", len(thread_ids), query)
+
             threads: list[EmailThread] = []
-            for tid in thread_ids:
+            total = len(thread_ids)
+            for idx, tid in enumerate(thread_ids, start=1):
                 raw_thread = (
                     self._service.users()
                     .threads()
                     .get(userId="me", id=tid, format="full")
                     .execute()
                 )
+                if idx % 20 == 0 or idx == total:
+                    logger.info("Gmail: carregadas %d/%d threads...", idx, total)
                 if not raw_thread.get("messages"):
                     continue
                 threads.append(parse_gmail_thread(raw_thread))
