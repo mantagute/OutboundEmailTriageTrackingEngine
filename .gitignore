@@ -23,6 +23,7 @@ build/
 .env.*
 !.env.example
 token.json
+token_*.json
 credentials.json
 service_account.json
 *.pem

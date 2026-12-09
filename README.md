@@ -81,7 +81,34 @@ No repositório do projeto, acesse **Settings > Secrets and variables > Actions*
 * `GOOGLE_SERVICE_ACCOUNT_JSON`: Conteúdo integral do arquivo JSON da Service Account.
 * `GMAIL_OAUTH_TOKEN_JSON`: Conteúdo integral do arquivo `token.json` gerado na etapa de autenticação.
 
-Opcionalmente, em *Variables*, você pode definir `GEMINI_MODEL` (padrão `gemini-2.5-flash` para uso gratuito; alterável para `gemini-2.5-pro`).
+Opcionalmente, em **Variables**, é possível customizar sem alterar código: `GEMINI_MODEL` (padrão `gemini-2.5-flash`; alterável para `gemini-2.5-pro`), `WORKSHEET_NAME` (padrão `Rastreamento`), `GMAIL_LOOKBACK_DAYS` (padrão `30`), `GMAIL_MAX_THREADS` (padrão `50`) e `GMAIL_QUERY_FILTER` (filtro opcional de busca do Gmail, como `subject:"[PS 2026]"`).
+
+### 3. Como Adicionar Outro Disparador de E-mails (Múltiplas Contas)
+A arquitetura permite monitorar caixas de saída adicionais (ex.: uma conta de RH e outra comercial) **sem alterar o código Python**, reutilizando o mesmo projeto do Google Cloud, a mesma Service Account e a mesma `GEMINI_API_KEY`:
+
+1. **Gerar um novo token OAuth para a conta adicional:**
+   Reutilize o mesmo `credentials.json` na raiz do projeto especificando outro arquivo de saída:
+   ```bash
+   uv run python -m src.connectors.gmail_connector --auth --token-out token_conta2.json
+   ```
+   Faça login no navegador com a nova conta Gmail disparadora (a tela de consentimento publicada em *In production* aceita até 100 contas sem reconfigurar o Google Cloud).
+2. **Cadastrar o novo Secret no GitHub:**
+   Em **Settings > Secrets and variables > Actions**, adicione um novo *Repository Secret* (por exemplo, `GMAIL_OAUTH_TOKEN_CONTA2_JSON`) com o conteúdo completo do `token_conta2.json`.
+3. **Criar uma aba dedicada na planilha (Recomendado):**
+   Duplique a linha de cabeçalho (`A1:M1`) em uma nova aba na mesma planilha já compartilhada com a Service Account (ex.: `Rastreamento_Comercial`) — ou compartilhe uma segunda planilha com o mesmo `client_email` da Service Account.
+4. **Adicionar o step no workflow (`.github/workflows/sync_emails.yml`):**
+   Inclua um novo passo executando `uv run python -m src.main` sobrescrevendo apenas o token e a aba de destino (e opcionalmente um filtro `GMAIL_QUERY_FILTER` específico):
+   ```yaml
+      - name: Sync secondary outbound mailbox
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GMAIL_OAUTH_TOKEN_JSON: ${{ secrets.GMAIL_OAUTH_TOKEN_CONTA2_JSON }}
+          WORKSHEET_NAME: "Rastreamento_Comercial"
+          GMAIL_QUERY_FILTER: 'subject:"Parceria"'
+        run: uv run python -m src.main
+   ```
 
 ---
 
